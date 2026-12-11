@@ -1,0 +1,55 @@
+rules_version = '2';
+// Speak-Up Bot – Firestore security rules.
+// Paste this into Firebase console > Firestore Database > Rules, then click Publish.
+// Put the Google accounts of HR staff in the list inside isHR().
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isHR() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'aditi0613@gmail.com'
+          // , 'another.hr.person@gmail.com'
+        ];
+    }
+
+    function validNewReport(d) {
+      return d.keys().hasOnly(['desc','source','freq','dept','score','level','category','summary','reason','action','engine','route','status','contact','hrNote','createdAt'])
+        && d.desc is string && d.desc.size() >= 8 && d.desc.size() <= 2000
+        && d.source in ['Guest','Co-worker','Supervisor / manager','Other']
+        && d.freq in ['Just once','A few times','Repeatedly (weekly or more)']
+        && d.dept in ['Front Office','F&B Service','Housekeeping','Kitchen','Other']
+        && d.score is number && d.score >= 0 && d.score <= 10
+        && d.level in ['Low','Moderate','High','Critical']
+        && d.category is string && d.category.size() <= 60
+        && d.summary is string && d.summary.size() <= 300
+        && d.reason is string && d.reason.size() <= 300
+        && d.action is string && d.action.size() <= 300
+        && d.engine in ['gemini','rules']
+        && d.route in ['Sent automatically','Sent by employee','Logged only']
+        && d.status == 'New' && d.contact == '' && d.hrNote == ''
+        && d.createdAt == request.time;
+    }
+
+    match /reports/{id} {
+      // Anyone (no sign-in) can file a new report.
+      allow create: if validNewReport(request.resource.data);
+
+      // Only HR can read reports.
+      allow read: if isHR();
+
+      // HR can change status and notes. The reporter can add a contact once, within 30 minutes.
+      allow update: if (isHR()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','hrNote','updatedAt'])
+          && request.resource.data.status in ['New','In review','Action taken','Closed'])
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contact'])
+          && resource.data.contact == ''
+          && request.resource.data.contact is string
+          && request.resource.data.contact.size() <= 120
+          && request.time < resource.data.createdAt + duration.value(30, 'm'));
+
+      allow delete: if isHR();
+    }
+  }
+}

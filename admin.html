@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speak-Up Bot – HR Inbox</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3f7,#0b1424);--card:light-dark(#fff,#14223a);--ink:light-dark(#0f1f3a,#e8eef8);--mute:light-dark(#4a5a74,#a9b6cc);--line:light-dark(#d5dfe8,#253553);--navy:#12305f;--teal:#0fb5a6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif}
+button,select,textarea{font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+button{cursor:pointer;min-height:44px}.pri{background:var(--teal);color:#04201d;border:0;font-weight:700}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--navy);color:#fff}header .wrap{display:flex;align-items:center;gap:12px;min-height:64px;flex-wrap:wrap}
+header b{font-size:19px;margin-right:auto}header a{color:#7ff0e4}
+main{padding:24px 0 48px}h1{font-size:clamp(26px,3.5vw,36px);margin:0 0 4px;line-height:1.1}
+.muted{color:var(--mute)}
+.gate{max-width:520px;margin:40px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;text-align:center}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:18px 0}
+.kp div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}.kp b{display:block;font-size:30px;line-height:1.1}.kp span{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:18px}@media(max-width:800px){.two{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}.card h3{margin:0 0 8px;font-size:17px}
+.br{display:grid;grid-template-columns:150px minmax(0,1fr) 30px;gap:8px;align-items:center;margin:7px 0;font-size:14px}.br i{display:block;height:14px;border-radius:5px;background:var(--navy)}
+.flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.rep{display:grid;grid-template-columns:8px minmax(0,1fr);gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.rep .s{border-radius:6px}.rep h4{margin:0;font-size:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;color:#fff}
+.rep p{margin:6px 0;font-size:15px}.meta{font-size:13px;color:var(--mute)}
+.act{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}.act textarea{flex:1;min-width:200px;height:44px;resize:vertical;font-size:15px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b>Speak-Up Bot • HR Inbox</b><a href="index.html">Back to chatbot</a><span id="who" class="muted" style="color:#c9d6ea"></span><button id="out" hidden style="background:transparent;color:#fff;border-color:#ffffff55">Sign out</button></div></header>
+<main><div class="wrap">
+  <div class="gate" id="gate">
+    <h1>HR sign-in</h1>
+    <p class="muted">Reports contain sensitive accounts from staff, so only approved HR Google accounts can open this inbox. Employees never need to sign in to report.</p>
+    <button class="pri" id="login">Sign in with Google</button>
+    <p id="gmsg" class="meta" style="margin-top:14px"></p>
+  </div>
+  <section id="inbox" hidden>
+    <h1>HR Inbox</h1><p class="muted" style="margin:0">Reports from the Speak-Up Bot, most severe first. Updates appear live.</p>
+    <div class="kp" id="kp"></div>
+    <div class="two"><div class="card"><h3>By type</h3><div id="byCat"></div></div><div class="card"><h3>By department</h3><div id="byDept"></div></div></div>
+    <div class="flt">
+      <select id="fSev" aria-label="Filter by severity"><option value="">All severities</option><option>Critical</option><option>High</option><option>Moderate</option><option>Low</option></select>
+      <select id="fSt" aria-label="Filter by status"><option value="">All statuses</option><option>New</option><option>In review</option><option>Action taken</option><option>Closed</option></select>
+      <select id="fSrc" aria-label="Filter by source"><option value="">All sources</option><option>Guest</option><option>Co-worker</option><option>Supervisor / manager</option><option>Other</option></select>
+      <button id="csv">Copy as CSV</button>
+    </div>
+    <div id="list"><p class="muted">Loading reports…</p></div>
+  </section>
+</div></main>
+<script src="config.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
+import { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COL = { Low: '#0fb5a6', Moderate: '#f2a900', High: '#e8702a', Critical: '#e0413a' };
+const ORD = { Critical: 0, High: 1, Moderate: 2, Low: 3 };
+const cfg = window.CIVILSHIFT_CONFIG || {};
+if (!cfg.firebase || String(cfg.firebase.apiKey).startsWith('PASTE')) { $('gmsg').textContent = 'Firebase settings are missing in config.js. See README.md.'; $('login').disabled = true; throw new Error('no config'); }
+const app = initializeApp(cfg.firebase), auth = getAuth(app), db = getFirestore(app);
+let reports = [], unsub = null;
+
+$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => { $('gmsg').textContent = 'Sign-in failed: ' + (e.code || e.message); });
+$('out').onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, u => {
+  if (unsub) { unsub(); unsub = null; }
+  $('who').textContent = u ? u.email : ''; $('out').hidden = !u;
+  if (!u) { $('gate').hidden = false; $('inbox').hidden = true; return; }
+  unsub = onSnapshot(query(collection(db, 'reports'), orderBy('createdAt', 'desc')), s => {
+    $('gate').hidden = true; $('inbox').hidden = false;
+    reports = s.docs.map(d => ({ id: d.id, ...d.data() })); draw();
+  }, e => {
+    $('gate').hidden = false; $('inbox').hidden = true;
+    $('gmsg').textContent = e.code === 'permission-denied' ? `${u.email} is not on the HR list. Ask the admin to add it in the Firestore rules.` : 'Could not load reports: ' + (e.code || e.message);
+  });
+});
+
+function bars(el, key) {
+  const m = {}; reports.forEach(r => { m[r[key]] = (m[r[key]] || 0) + 1; });
+  const e = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 8), mx = Math.max(1, ...e.map(x => x[1]));
+  $(el).innerHTML = e.length ? e.map(([k, v]) => `<div class="br"><span>${esc(k)}</span><i style="width:${v / mx * 100}%"></i><b>${v}</b></div>`).join('') : '<p class="meta">No reports yet.</p>';
+}
+const when = r => r.createdAt && r.createdAt.toDate ? r.createdAt.toDate() : null;
+function draw() {
+  const open = reports.filter(r => r.status !== 'Closed');
+  $('kp').innerHTML = [['Open reports', open.length], ['Critical (open)', open.filter(r => r.level === 'Critical').length], ['High (open)', open.filter(r => r.level === 'High').length], ['Total received', reports.length]]
+    .map(k => `<div><b>${k[1]}</b><span>${k[0]}</span></div>`).join('');
+  bars('byCat', 'category'); bars('byDept', 'dept');
+  const fs = $('fSev').value, ft = $('fSt').value, fr = $('fSrc').value;
+  const L = reports.filter(r => (!fs || r.level === fs) && (!ft || r.status === ft) && (!fr || r.source === fr))
+    .sort((a, b) => (a.status === 'Closed') - (b.status === 'Closed') || ORD[a.level] - ORD[b.level] || (when(b) || 0) - (when(a) || 0));
+  $('list').innerHTML = L.length ? L.map(r => `<div class="rep"><div class="s" style="background:${COL[r.level] || '#888'}"></div><div>
+    <h4><span class="pill" style="background:${COL[r.level] || '#888'}">${esc(r.level)} ${esc(Number(r.score).toFixed(1))}</span>${esc(r.category)} <span class="meta">#${esc(r.id.slice(0, 6).toUpperCase())}</span></h4>
+    <p>${esc(r.summary || r.desc)}</p>
+    <details><summary class="meta">Full account and AI notes</summary><p>${esc(r.desc)}</p><p class="meta"><b>Why:</b> ${esc(r.reason)} (${r.engine === 'gemini' ? 'Gemini' : 'rules'})</p></details>
+    <p class="meta"><b>From:</b> ${esc(r.source)} • <b>Frequency:</b> ${esc(r.freq)} • <b>Dept:</b> ${esc(r.dept)} • ${esc(r.route)} • ${when(r) ? esc(when(r).toLocaleString()) : 'just now'} • ${r.contact ? '<b>Contact:</b> ' + esc(r.contact) : 'Anonymous'}</p>
+    <p class="meta"><b>Recommended:</b> ${esc(r.action)}</p>
+    <div class="act"><select data-st="${esc(r.id)}" aria-label="Status">${['New', 'In review', 'Action taken', 'Closed'].map(s => `<option${s === r.status ? ' selected' : ''}>${s}</option>`).join('')}</select>
+    <textarea data-note="${esc(r.id)}" placeholder="HR note (private)" aria-label="HR note">${esc(r.hrNote)}</textarea><button data-save="${esc(r.id)}">Save note</button></div>
+  </div></div>`).join('') : '<p class="muted">No reports match.</p>';
+}
+['fSev', 'fSt', 'fSrc'].forEach(id => $(id).onchange = draw);
+$('list').addEventListener('change', async e => {
+  const s = e.target.closest('select[data-st]'); if (!s) return;
+  try { await updateDoc(doc(db, 'reports', s.dataset.st), { status: s.value, updatedAt: serverTimestamp() }); } catch (err) { alertMsg('Status not saved: ' + (err.code || err.message)); draw(); }
+});
+$('list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-save]'); if (!b) return;
+  const t = document.querySelector(`textarea[data-note="${CSS.escape(b.dataset.save)}"]`);
+  try { await updateDoc(doc(db, 'reports', b.dataset.save), { hrNote: t.value.slice(0, 1000), updatedAt: serverTimestamp() }); b.textContent = 'Saved'; setTimeout(() => b.textContent = 'Save note', 1500); }
+  catch (err) { alertMsg('Note not saved: ' + (err.code || err.message)); }
+});
+function alertMsg(m) { $('gmsg').textContent = m; console.warn(m); }
+$('csv').onclick = async () => {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [['Ref', 'Date', 'Level', 'Score', 'Category', 'Source', 'Frequency', 'Dept', 'Route', 'Status', 'Contact', 'Summary', 'Description', 'Recommended action', 'HR note'].join(',')]
+    .concat(reports.map(r => [r.id.slice(0, 6).toUpperCase(), when(r) ? when(r).toISOString() : '', r.level, r.score, r.category, r.source, r.freq, r.dept, r.route, r.status, r.contact, r.summary, r.desc, r.action, r.hrNote].map(q).join(',')));
+  try { await navigator.clipboard.writeText(rows.join('\n')); $('csv').textContent = 'Copied'; } catch (e) { $('csv').textContent = 'Copy blocked'; }
+  setTimeout(() => $('csv').textContent = 'Copy as CSV', 1500);
+};
+</script>
+</body>
+</html>
