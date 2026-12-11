@@ -20,7 +20,7 @@ Part of the AICW Fellowship 2026 project *Workplace Incivility with Hotel Employ
 |---|---|
 | `index.html` | The chatbot page |
 | `admin.html` | HR Inbox (Google sign-in) |
-| `config.js` | Your Firebase and Gemini keys |
+| `config.js` | Your Firebase settings and App Check site key (no secrets) |
 | `js/bot.js`, `js/severity.js` | Chatbot logic and AI severity check |
 | `firestore.rules` | Database security rules. Paste these into Firebase. |
 
@@ -35,14 +35,17 @@ Part of the AICW Fellowship 2026 project *Workplace Incivility with Hotel Employ
 5. Open **Authentication → Settings → Authorized domains** and add `aditi0613-jpg.github.io`.
 6. Open **Project settings → Your apps**, add a **Web app** (`</>`) and copy its config values into `config.js`.
 
-### 2. Gemini API key
+### 2. Turn on Gemini (no API key in the code)
 
-1. Go to https://aistudio.google.com and choose **Get API key → Create API key**. Paste the key into `config.js`.
-2. In https://console.cloud.google.com, open **APIs & Services → Credentials** and click the key.
-   - Under **Application restrictions**, choose **Websites** and add `https://aditi0613-jpg.github.io/*`.
-   - Under **API restrictions**, restrict the key to the **Generative Language API**.
+Gemini runs through **Firebase AI Logic**. Google keeps the Gemini key on its side, so **never** paste a Gemini or AI Studio key into this public repo.
 
-Do this step. The key can be seen in public code, so the restriction is what stops others using it.
+1. In the Firebase console, go to **AI Services → AI Logic → Get started**.
+2. Choose **Gemini Developer API**. It works on the free Spark plan.
+3. Follow the setup. When it offers **App Check**, register your web app with **reCAPTCHA Enterprise**, using the domain `aditi0613-jpg.github.io`.
+4. Copy the **reCAPTCHA site key** it shows you into `appCheckSiteKey` in `config.js`. The site key is public and safe to share.
+5. Optional: you can change the model in `gemini.model`.
+
+Until this is set up, the bot rates severity with keyword rules.
 
 ### 3. Turn on GitHub Pages
 
@@ -53,7 +56,7 @@ After a minute or two the chatbot is live at https://aditi0613-jpg.github.io/Con
 ## Privacy
 
 - Reports store no name, login or IP address.
-- Report text is sent to Google's Gemini API to rate severity, and the chatbot tells users this.
+- Report text is sent to Gemini (through Firebase AI Logic) to rate severity, and the chatbot tells users this.
 - Only the HR emails listed in `firestore.rules` can read reports.
 - The severity score is a guide for HR, not a final judgement.
 - Anyone in danger is told to call security or 112.

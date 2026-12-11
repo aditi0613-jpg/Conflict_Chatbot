@@ -1,4 +1,5 @@
-// Severity assessment: Gemini first, keyword rules as a backup if the AI call fails.
+// Severity assessment: Gemini via Firebase AI Logic first, keyword rules as a backup if the AI call fails.
+// No API key is stored in this code: Firebase AI Logic keeps the Gemini key on Google's side.
 export const LEVEL_COLOR = { Low: '#0fb5a6', Moderate: '#f2a900', High: '#e8702a', Critical: '#e0413a' };
 export const levelOf = v => (v >= 9 ? 'Critical' : v >= 7 ? 'High' : v >= 4 ? 'Moderate' : 'Low');
 
@@ -33,9 +34,8 @@ export function ruleAssess(r) {
   };
 }
 
-export async function assess(r, cfg) {
-  const key = cfg && cfg.gemini && cfg.gemini.apiKey;
-  if (!key || key.startsWith('PASTE')) return ruleAssess(r);
+export async function assess(r, model) {
+  if (!model) return ruleAssess(r);
   const prompt = `You assess reports of workplace incivility from hotel employees for HR triage. Be fair and careful; do not invent facts.
 Report:
 - What happened: """${r.desc}"""
@@ -45,17 +45,11 @@ Report:
 Severity scale 0-10: Low 0-3.9 (one-off mild rudeness, dismissiveness); Moderate 4-6.9 (repeated condescension, public belittling, exclusion, derogatory remarks); High 7-8.9 (abusive language, slurs or discrimination, threats to job, persistent targeting, abuse of power by a supervisor); Critical 9-10 (sexual harassment, unwanted physical contact, threats of violence, any safety risk). Raise the score for repetition and for a supervisor as the source.
 Return only JSON: {"score":number,"category":"short label","summary":"one neutral sentence for HR","reason":"one sentence on why this score","action":"one sentence recommended HR action","reply":"two short, warm sentences to the employee, no promises HR cannot keep"}`;
   try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 20000);
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.gemini.model || 'gemini-3.8-flash')}:generateContent`, {
-      method: 'POST', signal: ctl.signal,
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } })
-    });
-    clearTimeout(t);
-    if (!res.ok) throw new Error('Gemini ' + res.status);
-    const data = await res.json();
-    const text = data.candidates[0].content.parts.map(p => p.text || '').join('');
+    const result = await Promise.race([
+      model.generateContent(prompt),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))
+    ]);
+    const text = result.response.text();
     const o = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     const s = Math.max(0, Math.min(10, +o.score || 0));
     return {

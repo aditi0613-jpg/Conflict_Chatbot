@@ -1,14 +1,27 @@
 // Speak-Up Bot: anonymous incident reporting with AI severity rating.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import { getFirestore, collection, addDoc, updateDoc, doc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check.js';
+import { getAI, getGenerativeModel, GoogleAIBackend } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-ai.js';
 import { assess, levelOf, LEVEL_COLOR } from './severity.js';
 
 const cfg = window.CIVILSHIFT_CONFIG || {};
 const $ = id => document.getElementById(id);
-let db = null;
-try { if (cfg.firebase && !String(cfg.firebase.apiKey).startsWith('PASTE')) db = getFirestore(initializeApp(cfg.firebase)); } catch (e) { console.warn('Firebase not configured', e); }
-const aiOn = cfg.gemini && cfg.gemini.apiKey && !cfg.gemini.apiKey.startsWith('PASTE');
-$('aiState').textContent = aiOn ? 'Gemini severity check on' : 'Rule-based mode (no AI key set)';
+let db = null, model = null;
+try {
+  if (cfg.firebase && !String(cfg.firebase.apiKey).startsWith('PASTE')) {
+    const app = initializeApp(cfg.firebase);
+    db = getFirestore(app);
+    const site = cfg.appCheckSiteKey;
+    if (site && !site.startsWith('PASTE')) {
+      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(site), isTokenAutoRefreshEnabled: true });
+      const ai = getAI(app, { backend: new GoogleAIBackend() });
+      model = getGenerativeModel(ai, { model: (cfg.gemini && cfg.gemini.model) || 'gemini-3.8-flash', generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } });
+    }
+  }
+} catch (e) { console.warn('Firebase not configured', e); }
+const aiOn = !!model;
+$('aiState').textContent = aiOn ? 'Gemini severity check on' : 'Rule-based mode (AI not set up)';
 
 const R = {};
 let step = 'desc';
@@ -43,7 +56,7 @@ function ask() {
 async function run() {
   busy(true);
   const t = say(aiOn ? 'Checking severity with AI…' : 'Checking severity…'); t.classList.add('typing');
-  const a = await assess(R, cfg); t.remove(); Object.assign(R, a);
+  const a = await assess(R, model); t.remove(); Object.assign(R, a);
   meter(a.score); const lvl = levelOf(a.score); R.level = lvl;
   const box = document.createElement('div'); box.className = 'sev'; box.style.borderColor = LEVEL_COLOR[lvl];
   const h = document.createElement('h3'); h.style.color = LEVEL_COLOR[lvl]; h.textContent = `${lvl} severity • ${a.score.toFixed(1)}/10`;
